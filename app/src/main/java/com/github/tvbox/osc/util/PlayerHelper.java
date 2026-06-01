@@ -28,9 +28,9 @@ public class PlayerHelper {
     }
 
     public static void updateCfg(VideoView videoView, JSONObject playerCfg, int forcePlayerType) {
-        int playerType = Hawk.get(HawkConfig.PLAY_TYPE, 0);
+        int playerType = Hawk.get(HawkConfig.PLAY_TYPE, 1);
         int renderType = Hawk.get(HawkConfig.PLAY_RENDER, 0);
-        String ijkCode = Hawk.get(HawkConfig.IJK_CODEC, "软解码");
+        String ijkCode = Hawk.get(HawkConfig.IJK_CODEC, "硬解码");
         int scale = Hawk.get(HawkConfig.PLAY_SCALE, 0);
         try {
             playerType = playerCfg.getInt("pl");
@@ -43,6 +43,9 @@ public class PlayerHelper {
         }
         if (forcePlayerType >= 0) playerType = forcePlayerType;
         IJKCode codec = ApiConfig.get().getIJKCodec(ijkCode);
+        if (playerType == 1 && HardwareDecodeCompat.shouldPreferSurfaceForIJK(codec)) {
+            renderType = 1;
+        }
         PlayerFactory playerFactory;
         if (playerType == 1) {
             playerFactory = new PlayerFactory<IjkmPlayer>() {
@@ -84,13 +87,14 @@ public class PlayerHelper {
     }
 
     public static void updateCfg(VideoView videoView) {
-        int playType = Hawk.get(HawkConfig.PLAY_TYPE, 0);
+        int playType = Hawk.get(HawkConfig.PLAY_TYPE, 1);
+        final IJKCode codec = getCurrentIJKCode(playType);
         PlayerFactory playerFactory;
         if (playType == 1) {
             playerFactory = new PlayerFactory<IjkmPlayer>() {
                 @Override
                 public IjkmPlayer createPlayer(Context context) {
-                    return new IjkmPlayer(context, null);
+                    return new IjkmPlayer(context, codec);
                 }
             };
 
@@ -107,6 +111,9 @@ public class PlayerHelper {
             playerFactory = AndroidMediaPlayerFactory.create();
         }
         int renderType = Hawk.get(HawkConfig.PLAY_RENDER, 0);
+        if (playType == 1 && HardwareDecodeCompat.shouldPreferSurfaceForIJK(codec)) {
+            renderType = 1;
+        }
         RenderViewFactory renderViewFactory = null;
         switch (renderType) {
             case 0:
@@ -119,6 +126,13 @@ public class PlayerHelper {
         }
         videoView.setPlayerFactory(playerFactory);
         videoView.setRenderViewFactory(renderViewFactory);
+    }
+
+    private static IJKCode getCurrentIJKCode(int playType) {
+        if (playType != 1 || ApiConfig.get().getIjkCodes() == null || ApiConfig.get().getIjkCodes().isEmpty()) {
+            return null;
+        }
+        return ApiConfig.get().getCurrentIJKCode();
     }
 
     public static void init() {

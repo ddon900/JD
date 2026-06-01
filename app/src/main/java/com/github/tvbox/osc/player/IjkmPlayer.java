@@ -8,6 +8,7 @@ import com.github.tvbox.osc.api.ApiConfig;
 import com.github.tvbox.osc.bean.IJKCode;
 import com.github.tvbox.osc.util.FileUtils;
 import com.github.tvbox.osc.util.HawkConfig;
+import com.github.tvbox.osc.util.HardwareDecodeCompat;
 import com.github.tvbox.osc.util.MD5;
 import com.github.tvbox.osc.util.PlayerHelper;
 import com.orhanobut.hawk.Hawk;
@@ -39,7 +40,7 @@ public class IjkmPlayer extends IjkPlayer {
     @Override
     public void setOptions() {
         IJKCode codecTmp = this.codec == null ? ApiConfig.get().getCurrentIJKCode() : this.codec;
-        LinkedHashMap<String, String> options = codecTmp.getOption();
+        LinkedHashMap<String, String> options = codecTmp == null ? null : codecTmp.getOption();
         if (options != null) {
             for (String key : options.keySet()) {
                 String value = options.get(key);
@@ -54,6 +55,14 @@ public class IjkmPlayer extends IjkPlayer {
                 }
             }
         }
+        HardwareDecodeCompat.applyIJKHardwareOptions(mMediaPlayer, codecTmp);
+        mMediaPlayer.setOnMediaCodecSelectListener((mp, mimeType, profile, level) ->
+                HardwareDecodeCompat.onIJKMediaCodecSelect(
+                        codecTmp,
+                        mimeType,
+                        profile,
+                        level,
+                        IjkMediaPlayer.DefaultMediaCodecSelector.sInstance.onMediaCodecSelect(mp, mimeType, profile, level)));
         //开启内置字幕
         mMediaPlayer.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "subtitle", 1);
         mMediaPlayer.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "dns_cache_clear", 1);

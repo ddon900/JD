@@ -92,6 +92,22 @@ public class IjkMediaCodecInfo {
         // MiBox1, 1s, 2
         sKnownCodecList.put("OMX.amlogic.avc.decoder.awesome", RANK_TESTED);
 
+        // ----- Android Codec2 hardware decoders -----
+        // New TV chipsets, including recent TCL/FFALCON/Thunderbird builds,
+        // commonly expose hardware decoders only through C2 names.
+        sKnownCodecList.put("c2.mtk.avc.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.mtk.hevc.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.mtk.vp9.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.mtk.av1.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.amlogic.avc.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.amlogic.hevc.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.amlogic.vp9.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.amlogic.av1.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.rk.avc.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.rk.hevc.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.rk.vp9.decoder", RANK_TESTED + 50);
+        sKnownCodecList.put("c2.rk.av1.decoder", RANK_TESTED + 50);
+
         // ------ Marvell ------
         // Lenovo A788t
         sKnownCodecList.put("OMX.MARVELL.VIDEO.HW.CODA7542DECODER", RANK_TESTED);
@@ -147,8 +163,20 @@ public class IjkMediaCodecInfo {
 
         name = name.toLowerCase(Locale.US);
         int rank = RANK_NO_SENSE;
-        if (!name.startsWith("omx.")) {
-            rank = RANK_NON_STANDARD;
+        Integer knownRank = getKnownCodecList().get(name);
+        if (isSecureCodec(name)) {
+            rank = RANK_SECURE;
+        } else if (isSoftwareCodec(codecInfo, name)) {
+            rank = RANK_SOFTWARE;
+        } else if (knownRank != null) {
+            rank = knownRank;
+        } else if (name.startsWith("c2.")) {
+            // Software Codec2 names are filtered above. Treat the remaining vendor
+            // C2 decoders as hardware even when older TV firmware does not report
+            // isHardwareAccelerated() reliably.
+            rank = RANK_TESTED + 50;
+        } else if (!name.startsWith("omx.")) {
+            rank = isModernHardwareCodec(codecInfo) ? RANK_ACCEPTABLE : RANK_NON_STANDARD;
         } else if (name.startsWith("omx.pv")) {
             rank = RANK_SOFTWARE;
         } else if (name.startsWith("omx.google.")) {
@@ -170,21 +198,7 @@ public class IjkMediaCodecInfo {
             else
                 rank = RANK_TESTED;
         } else {
-            Integer knownRank = getKnownCodecList().get(name);
-            if (knownRank != null) {
-                rank = knownRank;
-            } else {
-                try {
-                    CodecCapabilities cap = codecInfo
-                            .getCapabilitiesForType(mimeType);
-                    if (cap != null)
-                        rank = RANK_ACCEPTABLE;
-                    else
-                        rank = RANK_LAST_CHANCE;
-                } catch (Throwable e) {
-                    rank = RANK_LAST_CHANCE;
-                }
-            }
+            rank = getCapabilityRank(codecInfo, mimeType);
         }
 
         IjkMediaCodecInfo candidate = new IjkMediaCodecInfo();
@@ -192,6 +206,44 @@ public class IjkMediaCodecInfo {
         candidate.mRank = rank;
         candidate.mMimeType = mimeType;
         return candidate;
+    }
+
+    private static boolean isSecureCodec(String name) {
+        return name.endsWith(".secure") || name.contains(".secure.");
+    }
+
+    @TargetApi(Build.VERSION_CODES.Q)
+    private static boolean isSoftwareCodec(MediaCodecInfo codecInfo, String name) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && codecInfo.isSoftwareOnly()) {
+            return true;
+        }
+        return name.startsWith("omx.google.")
+                || name.startsWith("omx.ffmpeg.")
+                || name.startsWith("omx.k3.ffmpeg.")
+                || name.startsWith("omx.avcodec.")
+                || name.startsWith("c2.android.")
+                || name.startsWith("c2.google.")
+                || name.startsWith("c2.ffmpeg.")
+                || name.contains(".sw.")
+                || name.contains(".software.")
+                || name.contains("soft");
+    }
+
+    @TargetApi(Build.VERSION_CODES.Q)
+    private static boolean isModernHardwareCodec(MediaCodecInfo codecInfo) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && codecInfo.isHardwareAccelerated();
+    }
+
+    private static int getCapabilityRank(MediaCodecInfo codecInfo, String mimeType) {
+        try {
+            CodecCapabilities cap = codecInfo.getCapabilitiesForType(mimeType);
+            if (cap != null)
+                return RANK_ACCEPTABLE;
+            else
+                return RANK_LAST_CHANCE;
+        } catch (Throwable e) {
+            return RANK_LAST_CHANCE;
+        }
     }
 
     @TargetApi(Build.VERSION_CODES.JELLY_BEAN)

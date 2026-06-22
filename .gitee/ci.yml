@@ -1,0 +1,24 @@
+name: Build 32-bit APK
+
+stages:
+  - build
+
+variables:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+
+build-32bit:
+  stage: build
+  image: mingc/android-build-box:latest
+  script:
+    - chmod +x gradlew
+    - ./gradlew :app:assembleArmeabiGenericNormalRelease --stacktrace
+  cache:
+    key: gradle-cache
+    paths:
+      - ~/.gradle/caches
+      - ~/.gradle/wrapper
+  artifacts:
+    name: "TVBox-armeabi-v7a-${GITEE_PIPELINE_BUILD_NUMBER}"
+    paths:
+      - app/build/outputs/apk/
+    expire_in: 7 days
